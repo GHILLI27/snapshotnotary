@@ -1,0 +1,5 @@
+window.SN_CONFIG = {
+  demo: "0xD175E6D1Aa6445317f2458bF8be3aD09dEF7BEF9",
+  live: "0x9376C484Eb53AC31844640D007984ddd8E646982",
+  start: "demo"
+};

@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snapshot Notary - file a promise, check it later</title>
+<meta name="description" content="Pin one sentence from a public web page. Validators read the page and file it. Anyone can check later whether the sentence is still there.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Special+Elite&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- Transaction timer: small square, top right -->
+<aside id="txbox" class="txbox" data-state="idle" role="status" aria-live="polite" hidden>
+  <div class="tx-ring" aria-hidden="true">
+    <svg viewBox="0 0 44 44"><circle class="tx-track" cx="22" cy="22" r="18"/><circle class="tx-arc" cx="22" cy="22" r="18"/></svg>
+    <span class="tx-time" id="txtime">00:00</span>
+    <svg class="tx-check" viewBox="0 0 44 44"><path d="M11 23 l8 8 l15 -17"/></svg>
+    <svg class="tx-cross" viewBox="0 0 44 44"><path d="M13 13 l18 18 M31 13 l-18 18"/></svg>
+  </div>
+  <p class="tx-label" id="txlabel">Waiting</p>
+  <button class="tx-close" id="txclose" type="button" aria-label="Close message">x</button>
+</aside>
+
+<header class="drawer-front">
+  <div class="label-holder">
+    <div class="label-card">
+      <h1>Snapshot Notary</h1>
+      <p>File one sentence from a web page. Check it again any day.</p>
+    </div>
+  </div>
+  <div class="controls">
+    <div class="mode" role="group" aria-label="Contract">
+      <button type="button" id="mode-demo" class="mode-btn">Demo contract</button>
+      <button type="button" id="mode-live" class="mode-btn">Live contract</button>
+    </div>
+    <button type="button" id="connect" class="wallet-btn">Connect wallet</button>
+  </div>
+</header>
+
+<main>
+  <section class="how" aria-label="How it works">
+    <ol>
+      <li>Connect your wallet.</li>
+      <li>Paste a page link and one sentence that is written on it.</li>
+      <li>Validators open the page themselves. If the sentence is there, a folder is filed.</li>
+      <li>Open the folder any time and press Check now. The stamp says SAME or CHANGED.</li>
+    </ol>
+  </section>
+
+  <section class="desk">
+    <form id="newform" class="newfolder" autocomplete="off">
+      <div class="nf-tab">New folder</div>
+      <div class="nf-body">
+        <label for="f-url">Page link</label>
+        <input id="f-url" type="url" inputmode="url" placeholder="https://example.com/tokenomics" required maxlength="300">
+        <label for="f-quote">One sentence from that page</label>
+        <textarea id="f-quote" rows="3" placeholder="Team tokens are locked for two years." required minlength="12" maxlength="240"></textarea>
+        <p class="hint" id="f-hint">Copy the sentence exactly as it is written on the page. 12 to 240 characters, one line.</p>
+        <button type="submit" id="f-submit" class="primary">File this folder</button>
+        <p class="msg" id="f-msg" role="alert"></p>
+      </div>
+    </form>
+
+    <div class="cabinet">
+      <div class="cab-head">
+        <h2>Filed folders</h2>
+        <button type="button" id="refresh" class="ghost">Refresh</button>
+      </div>
+      <p class="empty" id="empty" hidden>No folders yet. File the first one on the left.</p>
+      <p class="empty" id="noaddr" hidden>This contract address is not set yet. Open config.js and paste it.</p>
+      <div id="folders" class="folders"></div>
+    </div>
+  </section>
+</main>
+
+<!-- An opened folder -->
+<div id="opened" class="opened" hidden>
+  <div class="opened-backdrop" id="opened-bg"></div>
+  <article class="folder-open" id="folder-open" aria-labelledby="fo-title">
+    <button type="button" class="fo-close" id="fo-close" aria-label="Close folder">x</button>
+    <div class="fo-cover" aria-hidden="true"></div>
+    <div class="fo-inside">
+      <header>
+        <h3 id="fo-title">Folder</h3>
+        <span class="fo-status" id="fo-status">ACTIVE</span>
+      </header>
+      <nav class="papers" role="tablist">
+        <button role="tab" class="paper-tab" data-p="p1" aria-selected="true">Link and sentence</button>
+        <button role="tab" class="paper-tab" data-p="p2" aria-selected="false">Filed at</button>
+        <button role="tab" class="paper-tab" data-p="p3" aria-selected="false">Check now</button>
+      </nav>
+      <div class="paper" id="p1" role="tabpanel">
+        <p class="k">Page</p>
+        <p class="v link" id="fo-url"></p>
+        <p class="k">Sentence on the page</p>
+        <blockquote id="fo-quote"></blockquote>
+      </div>
+      <div class="paper" id="p2" role="tabpanel" hidden>
+        <p class="k">Filed</p>
+        <p class="v" id="fo-created"></p>
+        <p class="k">Filed by</p>
+        <p class="v mono" id="fo-owner"></p>
+        <p class="k">Times found again (SAME)</p>
+        <p class="v" id="fo-same"></p>
+        <p class="k">Last check</p>
+        <p class="v" id="fo-last"></p>
+        <p class="k" id="fo-changed-k" hidden>Sentence gone since</p>
+        <p class="v" id="fo-changed" hidden></p>
+      </div>
+      <div class="paper" id="p3" role="tabpanel" hidden>
+        <p class="plain" id="fo-plain">Validators will open the page again and look for the sentence.</p>
+        <div class="checkrow">
+          <button type="button" class="primary" id="fo-check">Check now</button>
+          <button type="button" class="ghost" id="fo-archive" hidden>Archive folder</button>
+        </div>
+        <p class="msg" id="fo-msg" role="alert"></p>
+        <div class="stamp" id="stamp" aria-live="polite"></div>
+      </div>
+    </div>
+  </article>
+</div>
+
+<div id="walletlist" class="walletlist" hidden>
+  <div class="wl-card" role="dialog" aria-label="Choose a wallet">
+    <h3>Choose a wallet</h3>
+    <div id="wl-items"></div>
+    <button type="button" class="ghost" id="wl-cancel">Cancel</button>
+  </div>
+</div>
+
+<footer>
+  <p>Validators only report what the page says: found, not found, or could not open. A page that cannot be opened is never held against anyone. A sentence counts as changed only after two separate checks.</p>
+</footer>
+
+<script src="config.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

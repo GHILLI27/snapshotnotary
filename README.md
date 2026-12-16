@@ -1,0 +1,79 @@
+# Snapshot Notary
+
+File one sentence from a public web page. Check, later, whether it is still there.
+
+People change promises on web pages after money has come in: a lock-up becomes
+"six months", a refund policy disappears, a "no minting" line is edited out.
+Screenshots are easy to fake and the page itself no longer shows what it said.
+Snapshot Notary turns "the page said X on that day" into an on-chain record that
+independent validators agree on, and lets anyone re-check it later.
+
+## How it works
+
+1. **File.** A user gives a page link (`https://...`) and one sentence from it.
+   Every validator opens the page on its own and reports one of three facts:
+   `FOUND`, `NOT_FOUND`, `UNREADABLE`. If the sentence is found, a folder is filed
+   with the link, the sentence and the time.
+2. **Check.** Anyone can press *Check now* on any folder.
+   * `SAME` - the sentence is still on the page.
+   * `SUSPECT_STRIKE_1` - not found once. The folder is only marked `SUSPECT`.
+   * `CHANGED` - not found again in a second check, made after a waiting time.
+     This is final and stays on record.
+   * `RETRY_UNREADABLE` - the page could not be opened. No penalty, no strike.
+3. **Use.** Other contracts and apps can call `is_in_force(id)` or read
+   `get_snapshot(id)`.
+
+There is no money held, so there is no shared pool to drain. Validators are not asked to
+judge meaning: they only report whether an exact sentence is on a page, so honest
+validators agree whenever they can read the same page.
+
+## Why it is built this way (trust and abuse notes)
+
+* Only `https://` links on normal website names. No IP addresses, ports, user names,
+  `localhost` or private-looking names (`.local`, `.internal`, ...).
+* The quote is compared by code, after the same clean-up on both sides (case, spaces,
+  curly quotes, dashes). The sentence must be 12 to 240 characters, on one line.
+* A single failed look never marks a folder as changed: two misses are needed and the
+  second one only counts after a waiting time (demo 2 min, live 6 h).
+* A page that cannot be opened (or is almost empty) is `RETRY_UNREADABLE`, never a strike.
+* Check cooldown per folder (demo none, live 30 min) stops spam.
+* Failed reasons are saved per caller in `get_last_result(address)`, so the website can
+  show what happened even when no folder was filed.
+* Only the owner can archive a folder, and a `CHANGED` folder can never be archived or reset.
+
+## Contract
+
+`contract/snapshot_notary.py` - constructor argument `demo_mode` (`true` for testing with short
+waits, `false` for the live contract).
+
+| Method | Type | What it does |
+| --- | --- | --- |
+| `create_snapshot(url, quote)` | write | validators read the page; files a folder if the sentence is found |
+| `verify_snapshot(id)` | write | re-check, result `SAME`, `SUSPECT_STRIKE_1`, `CHANGED`, `RETRY_UNREADABLE` |
+| `archive_snapshot(id)` | write | owner closes a folder |
+| `get_snapshot(id)` | view | JSON record |
+| `list_snapshots(start, limit)` | view | JSON list (max 20) |
+| `get_count()` | view | number of folders |
+| `get_last_result(address)` | view | last result for that caller |
+| `is_in_force(id)` | view | true while `ACTIVE` or `SUSPECT` |
+| `get_config()` | view | mode and waiting times |
+
+## Website
+
+`snapshotnotary-site/` is plain HTML, CSS and JavaScript (genlayer-js 2.1.0 is bundled in
+`vendor/`, no build step). It lists wallets, switches to GenLayer Studio, estimates fees,
+sends the transaction, shows a small timer square (top right) while validators work and
+**Transaction Success** when it is decided, then reads the result back from the contract.
+
+Open `index.html?mock=1` to preview the design with a pretend contract (no wallet needed).
+Paste the two contract addresses into `config.js`.
+
+## Tests
+
+* `python tests/test_logic.py` - offline checks of every rule with a fake runtime (48 checks).
+* `GUIDE_TAMIL.md` - real tests A to F on GenLayer Studio. Evidence goes into `evidence/`.
+
+## Demo pages
+
+`demo_site/` holds a harmless test page whose sentence can be switched with
+`swap.ps1 good` / `swap.ps1 changed`, so SAME and CHANGED can both be proven live.
