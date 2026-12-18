@@ -1,3 +1,35 @@
+# Snapshot Notary v2 - steward பிழை சரிசெய்தல் (புதிய படிகள்)
+
+Steward சொன்னது: `Sale is final.` ன்னு கொடுத்தா, பக்கத்துல `The resale is final.` இருந்தாலும் ஏத்துக்கிட்டது. v2-ல **முழு வாக்கியம் மட்டும்** ஏத்துக்கும்.
+
+## V2-1 - புது test பக்கங்கள் deploy
+```
+cd D:\SnapshotNotary\demo_site
+powershell -ExecutionPolicy Bypass -File .\swap.ps1 good
+```
+இப்ப `https://snapnotary-pages.vercel.app/sale.html` ("Sale is final.") மற்றும் `.../resale.html` ("The resale is final.") ரெண்டும் இருக்கணும்.
+
+## V2-2 - புது contract deploy (Studio)
+`D:\SnapshotNotary\contract\snapshot_notary.py` ஃபைலை மறுபடி load பண்ணி: DEMO (`true`) மற்றும் LIVE (`false`) ரெண்டும் புதுசா deploy. பழைய address-கள் இனி பயன்படாது.
+
+## V2-3 - config.js
+`snapshotnotary-site\config.js`-ல புது ரெண்டு address-ஐ போடுங்க. பிறகு `cd D:\SnapshotNotary\snapshotnotary-site` மற்றும் `vercel deploy --prod --yes`.
+
+## V2-4 - புது Studio tests (DEMO)
+| Test | செய்ய வேண்டியது | வர வேண்டிய முடிவு |
+| --- | --- | --- |
+| **G** (steward-ன் test) | `create_snapshot` url = `https://snapnotary-pages.vercel.app/resale.html`, quote = `Sale is final.` பிறகு `get_last_result` | `QUOTE_NOT_FOUND`, `get_count` = 0 |
+| **H** | `create_snapshot` url = `https://snapnotary-pages.vercel.app/sale.html`, quote = `Sale is final.` பிறகு `get_last_result` | `CREATED:0` |
+| **I** | `create_snapshot` url = `https://snapnotary-pages.vercel.app/promise.html`, quote = `Team tokens are locked for two years` (கடைசி புள்ளி இல்லாம) | `CREATED:1` |
+| **J** | `create_snapshot` மறுபடி I-ல் உள்ள அதே மதிப்புகள் | `ALREADY_FILED:1` |
+| **K** | `create_snapshot` url = `https://snapnotary-pages.vercel.app/promise.html`, quote = `tokens are locked for two years.` | `QUOTE_NOT_FOUND` (இது வாக்கியத்தின் பாதி) |
+
+பழைய tests A முதல் F2 வரை மறுபடி செய்ய வேண்டாம். அவை ஏற்கனவே பழைய contract-ல நிரூபிச்சாச்சு. v2 அவற்றின் விதிகளை மாத்தல. அந்த விதிகள் 84 offline சோதனைகளில் pass ஆச்சு.
+
+ஒவ்வொரு test-க்கும் screenshot: `G_resale_rejected.png`, `H_sale_created.png`, `I_created.png`, `J_already_filed.png`, `K_partial_rejected.png`.
+
+---
+
 # Snapshot Notary - தமிழ் வழிகாட்டி
 
 ஒவ்வொரு படியா செய்யுங்க. ஒரு படி முடிஞ்சதும் அடுத்தது. Studio-ல string மதிப்புகளை **quotes இல்லாம** போடுங்க (Studio தானே சேர்த்துக்கும்).

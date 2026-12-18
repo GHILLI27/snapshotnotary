@@ -6,14 +6,19 @@ import json
 from datetime import datetime, timezone
 
 # ---------------------------------------------------------------------------
-# SnapshotNotary
+# SnapshotNotary v2
 #
-# Anyone can pin ONE exact sentence ("quote") that is written on a public web
-# page. Validators open the page on their own, and the quote is accepted only
-# if it really is on the page. Later anybody can re-check the pin:
+# Anyone can pin ONE complete sentence ("quote") that is written on a public web
+# page. Validators open the page on their own. The quote is accepted only if it
+# equals a COMPLETE sentence of the page (or a few complete sentences in a row).
+# A quote that is only a piece of a longer sentence, or that sits inside another
+# word ("Sale is final." inside "The resale is final."), is NOT accepted.
+#
+# Later anybody can re-check the pin:
 #   SAME      -> the sentence is still on the page
 #   CHANGED   -> the sentence was gone in two checks that were spaced apart
-# A page that cannot be opened is never a penalty: it is RETRY_UNREADABLE.
+# A page that cannot be opened (or shows an error / bot-check page) is never a
+# penalty: it is RETRY_UNREADABLE.
 #
 # There is no money and no AI guess in this contract. Validators only report
 # one of three facts about the page (FOUND / NOT_FOUND / UNREADABLE), so they
@@ -26,26 +31,122 @@ UNREADABLE = "UNREADABLE"
 
 MAX_URL = 300
 MIN_QUOTE = 12
+MIN_QUOTE_CORE = 8
 MAX_QUOTE = 240
-MAX_PAGE_CHARS = 300000
-MIN_PAGE_CHARS = 30
+MAX_PAGE_CHARS = 200000
+MIN_PAGE_CHARS = 10
+ERROR_PAGE_MAX_CHARS = 1500
+MAX_RUN = 4
+MAX_OWNER_FOLDERS = 100
+UNREACHABLE_LIMIT = 5
 LIST_LIMIT = 20
+
+# Short pages that say one of these (and do not contain the sentence) are error
+# or bot-check pages. They are never counted as "the sentence changed".
+ERROR_MARKERS = (
+    "access denied",
+    "403 forbidden",
+    "429 too many requests",
+    "too many requests",
+    "502 bad gateway",
+    "503 service unavailable",
+    "504 gateway",
+    "service temporarily unavailable",
+    "temporarily unavailable",
+    "just a moment",
+    "checking your browser",
+    "verify you are human",
+    "enable javascript and cookies",
+    "attention required",
+    "request blocked",
+    "rate limit exceeded",
+    "error 1020",
+    "error 1015",
+)
 
 
 def _norm(text: str) -> str:
     # Make two texts comparable: same quotes, same dashes, one space, lower case.
-    t = text.replace(" ", " ")
+    t = text.replace("\u00a0", " ")
     for a, b in (
-        ("‘", "'"),
-        ("’", "'"),
-        ("“", '"'),
-        ("”", '"'),
-        ("–", "-"),
-        ("—", "-"),
-        ("−", "-"),
+        ("\u2018", "'"),
+        ("\u2019", "'"),
+        ("\u201c", '"'),
+        ("\u201d", '"'),
+        ("\u2013", "-"),
+        ("\u2014", "-"),
+        ("\u2212", "-"),
     ):
         t = t.replace(a, b)
     return " ".join(t.lower().split())
+
+
+def _core(sentence: str) -> str:
+    # The sentence without list bullets at the start and end punctuation at the end.
+    s = sentence.strip()
+    while len(s) > 0 and s[0] in "-*>#\u2022\u00b7 ":
+        s = s[1:]
+    while len(s) > 0 and s[-1] in " .!?\"')]":
+        s = s[:-1]
+    return s.strip()
+
+
+def _split_sentences(line: str) -> list:
+    # line is already normalised. A sentence ends at . ! or ? that is followed by
+    # a space (or the end), also when closing quotes or brackets come after it.
+    out = []
+    n = len(line)
+    start = 0
+    i = 0
+    while i < n:
+        if line[i] in ".!?":
+            j = i + 1
+            while j < n and line[j] in ".!?\"')]":
+                j += 1
+            if j >= n or line[j] == " ":
+                piece = line[start:j].strip()
+                if piece != "":
+                    out.append(piece)
+                start = j
+                i = j
+                continue
+        i += 1
+    tail = line[start:].strip()
+    if tail != "":
+        out.append(tail)
+    return out
+
+
+def _quote_is_complete_sentence(page: str, quote: str) -> bool:
+    # True only if the quote equals one complete sentence of the page, or a few
+    # complete sentences in a row. Pieces of sentences and parts of words fail.
+    want = _core(_norm(quote))
+    if want == "":
+        return False
+    whole = _norm(page)
+    if want not in whole:
+        return False  # quick exit: the text is not on the page at all
+    # every line is split on its own (a line break always ends a piece), then all
+    # pieces are put in one list so a sentence wrapped over a few lines can be
+    # joined again. The whole page as one text is a second way to split.
+    lined = []
+    for raw_line in page.replace("\r", "\n").split("\n"):
+        flat = _norm(raw_line)
+        if flat != "":
+            lined.extend(_split_sentences(flat))
+    groups = [lined, _split_sentences(whole)]
+    for sentences in groups:
+        count = len(sentences)
+        i = 0
+        while i < count:
+            run = 1
+            while run <= MAX_RUN and i + run <= count:
+                candidate = " ".join(sentences[i : i + run])
+                if _core(candidate) == want:
+                    return True
+                run += 1
+            i += 1
+    return False
 
 
 def _url_problem(url: str) -> str:
@@ -101,7 +202,7 @@ def _quote_problem(quote: str) -> str:
         return "QUOTE_TOO_SHORT"
     if len(q) > MAX_QUOTE:
         return "QUOTE_TOO_LONG"
-    if len(_norm(q)) < MIN_QUOTE:
+    if len(_core(_norm(q))) < MIN_QUOTE_CORE:
         return "QUOTE_TOO_SHORT"
     return ""
 
@@ -120,8 +221,12 @@ def _read_page_verdict(url: str, quote: str) -> str:
         flat = _norm(page)
         if len(flat) < MIN_PAGE_CHARS:
             return UNREADABLE
-        if _norm(quote) in flat:
+        if _quote_is_complete_sentence(page, quote):
             return FOUND
+        if len(flat) <= ERROR_PAGE_MAX_CHARS:
+            for marker in ERROR_MARKERS:
+                if marker in flat:
+                    return UNREADABLE
         return NOT_FOUND
 
     return gl.eq_principle.strict_eq(look)
@@ -148,6 +253,10 @@ def _now_ts() -> int:
         return 0
 
 
+def _filing_key(who: str, url: str, quote: str) -> str:
+    return who + "|" + url + "|" + _core(_norm(quote))
+
+
 class SnapshotNotary(gl.Contract):
     demo_mode: bool
     cooldown_seconds: u256
@@ -155,6 +264,8 @@ class SnapshotNotary(gl.Contract):
     next_id: u256
     snapshots: TreeMap[u256, str]
     last_result: TreeMap[str, str]
+    owner_count: TreeMap[str, u256]
+    filed_key: TreeMap[str, u256]
 
     def __init__(self, demo_mode: bool):
         self.demo_mode = demo_mode
@@ -193,6 +304,21 @@ class SnapshotNotary(gl.Contract):
         if problem != "":
             raise Exception(problem)
 
+        created = 0
+        if who in self.owner_count:
+            created = int(self.owner_count[who])
+        if created >= MAX_OWNER_FOLDERS:
+            raise Exception("TOO_MANY_FOLDERS")
+
+        # the same person cannot file the same page + sentence twice while it is open
+        fkey = _filing_key(who, url, quote)
+        if fkey in self.filed_key:
+            old_id = int(self.filed_key[fkey])
+            old = self._load(old_id)
+            if old["status"] in ("ACTIVE", "SUSPECT"):
+                self.last_result[who] = "ALREADY_FILED:" + str(old_id)
+                return
+
         verdict = _read_page_verdict(url, quote)
         if verdict == UNREADABLE:
             self.last_result[who] = "RETRY_UNREADABLE"
@@ -215,6 +341,8 @@ class SnapshotNotary(gl.Contract):
             "strikes": 0,
             "first_strike_ts": 0,
             "same_count": 0,
+            "unreadable_streak": 0,
+            "last_unreadable_ts": 0,
             "last_check": "CREATED",
             "last_check_at": now_iso,
             "last_check_ts": now_ts,
@@ -222,6 +350,8 @@ class SnapshotNotary(gl.Contract):
         }
         self._save(snapshot_id, record)
         self.next_id = u256(snapshot_id + 1)
+        self.owner_count[who] = u256(created + 1)
+        self.filed_key[fkey] = u256(snapshot_id)
         self.last_result[who] = "CREATED:" + str(snapshot_id)
 
     @gl.public.write
@@ -247,11 +377,19 @@ class SnapshotNotary(gl.Contract):
         verdict = _read_page_verdict(record["url"], record["quote"])
 
         if verdict == UNREADABLE:
-            # never a penalty, and it does not use up the cooldown
+            # never a penalty and never a strike. Many unreadable checks, spaced
+            # apart by the cooldown, only mean "cannot confirm it is in force".
+            last_u = int(record.get("last_unreadable_ts", 0))
+            if cooldown == 0 or now_ts == 0 or last_u == 0 or now_ts - last_u >= cooldown:
+                record["unreadable_streak"] = int(record.get("unreadable_streak", 0)) + 1
+                record["last_unreadable_ts"] = now_ts
             record["last_check"] = "RETRY_UNREADABLE"
             self._save(snapshot_id, record)
             self.last_result[who] = "RETRY_UNREADABLE"
             return
+
+        record["unreadable_streak"] = 0
+        record["last_unreadable_ts"] = 0
 
         if verdict == FOUND:
             record["status"] = "ACTIVE"
@@ -323,6 +461,8 @@ class SnapshotNotary(gl.Contract):
                 "demo_mode": bool(self.demo_mode),
                 "cooldown_seconds": int(self.cooldown_seconds),
                 "strike_gap_seconds": int(self.strike_gap_seconds),
+                "max_folders_per_owner": MAX_OWNER_FOLDERS,
+                "unreachable_limit": UNREACHABLE_LIMIT,
             }
         )
 
@@ -349,5 +489,7 @@ class SnapshotNotary(gl.Contract):
         key = u256(snapshot_id)
         if key in self.snapshots:
             rec = json.loads(self.snapshots[key])
-            return rec["status"] in ("ACTIVE", "SUSPECT")
+            if rec["status"] not in ("ACTIVE", "SUSPECT"):
+                return False
+            return int(rec.get("unreadable_streak", 0)) < UNREACHABLE_LIMIT
         return False

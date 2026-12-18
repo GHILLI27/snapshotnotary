@@ -9,7 +9,7 @@ const $ = (id) => document.getElementById(id);
 
 // ------------------------------------------------------------------ text maps
 const CREATE_TEXT = {
-  QUOTE_NOT_FOUND: ["bad", "Validators could not find that sentence on the page. Copy it exactly as it is written there."],
+  QUOTE_NOT_FOUND: ["bad", "Validators did not find that complete sentence on the page. Copy one whole sentence exactly as it is written there."],
   RETRY_UNREADABLE: ["bad", "The page could not be opened. Nothing was filed. Try again in a few minutes."],
 };
 const ERROR_TEXT = {
@@ -29,6 +29,7 @@ const ERROR_TEXT = {
   QUOTE_TOO_SHORT: "The sentence is too short. Use at least 12 characters.",
   QUOTE_TOO_LONG: "The sentence is too long. Use at most 240 characters.",
   QUOTE_MUST_BE_ONE_LINE: "The sentence must be on one line.",
+  TOO_MANY_FOLDERS: "You have reached the limit of 100 folders for one wallet.",
 };
 const STAMPS = {
   SAME: ["same", "SAME", "sentence is still on the page"],
@@ -294,7 +295,10 @@ function fillOpen(f) {
   $("fo-changed").textContent = when(f.changed_at);
   const final = f.status === "CHANGED" || f.status === "ARCHIVED";
   $("fo-check").disabled = final;
-  $("fo-plain").textContent = final
+  const gone = Number(f.unreachable_streak || f.unreadable_streak || 0);
+  $("fo-plain").textContent = (!final && gone >= 5)
+    ? "The page could not be opened in the last " + gone + " checks. It is not counted as in force until a check finds the sentence again."
+    : final
     ? "This folder is closed. It cannot be checked again, and it stays on record."
     : f.status === "SUSPECT"
       ? "The sentence was missing once. A second check, after the waiting time, decides if it is CHANGED."
@@ -406,6 +410,8 @@ async function doCreate(ev) {
       $("empty").hidden = true;
       setMsg(msg, "good", "Folder " + id + " is filed. Open it from the cabinet.");
       $("f-quote").value = "";
+    } else if (result.startsWith("ALREADY_FILED:")) {
+      setMsg(msg, "bad", "You already filed this page and sentence as folder " + result.split(":")[1] + ". Open it from the cabinet.");
     } else {
       const t = CREATE_TEXT[result];
       setMsg(msg, t ? t[0] : "bad", t ? t[1] : "Nothing was filed (" + result + ").");

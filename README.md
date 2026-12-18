@@ -31,8 +31,18 @@ validators agree whenever they can read the same page.
 
 * Only `https://` links on normal website names. No IP addresses, ports, user names,
   `localhost` or private-looking names (`.local`, `.internal`, ...).
-* The quote is compared by code, after the same clean-up on both sides (case, spaces,
-  curly quotes, dashes). The sentence must be 12 to 240 characters, on one line.
+* **Complete sentences only (v2).** The page text is cut into sentences (per line, and as one
+  text for sentences wrapped over lines). The pinned text must equal one complete sentence, or a
+  few complete sentences in a row, after the same clean-up on both sides (case, spaces, curly
+  quotes, dashes, list bullets, end punctuation). A piece of a longer sentence, text inside a
+  word (`Sale is final.` on a page that says `The resale is final.`) or a sentence that is only
+  inside someone else's quotation does **not** count. 12 to 240 characters, one line.
+* Short error pages (403, 429, 5xx, "Access denied", bot checks such as "Just a moment") are
+  `RETRY_UNREADABLE`, never a strike. A real "404 page not found" is a missing sentence.
+* The same wallet cannot file the same page + sentence twice while the first folder is open
+  (`ALREADY_FILED:<id>`), and one wallet can file at most 100 folders.
+* A page that stays unreachable for 5 checks (spaced by the cooldown) stops counting as in force
+  in `is_in_force`, without any strike. The next successful check restores it.
 * A single failed look never marks a folder as changed: two misses are needed and the
   second one only counts after a waiting time (demo 2 min, live 6 h).
 * A page that cannot be opened (or is almost empty) is `RETRY_UNREADABLE`, never a strike.
@@ -56,7 +66,7 @@ waits, `false` for the live contract).
 | `get_count()` | view | number of folders |
 | `get_last_result(address)` | view | last result for that caller |
 | `is_in_force(id)` | view | true while `ACTIVE` or `SUSPECT` |
-| `get_config()` | view | mode and waiting times |
+| `get_config()` | view | mode, waiting times and limits |
 
 ## Website
 
@@ -70,7 +80,7 @@ Paste the two contract addresses into `config.js`.
 
 ## Tests
 
-* `python tests/test_logic.py` - offline checks of every rule with a fake runtime (48 checks).
+* `python tests/test_logic.py` - offline checks of every rule with a fake runtime (84 checks, including the `Sale is final.` / `The resale is final.` case).
 * `GUIDE_TAMIL.md` - real tests A to F on GenLayer Studio. Evidence goes into `evidence/`.
 
 ## Demo pages

@@ -14,3 +14,8 @@ Test page: https://.../promise.html
 | E2 | verify again at once | SUSPECT_WAIT_BEFORE_SECOND_CHECK | evidence/E2_... |
 | F | verify after 2+ minutes | CHANGED | evidence/F_... |
 | F2 | verify a CHANGED folder | ALREADY_CHANGED (rejected) | evidence/F2_... |
+| G | create_snapshot resale.html with "Sale is final." | QUOTE_NOT_FOUND (steward case) | evidence/G_... |
+| H | create_snapshot sale.html with "Sale is final." | CREATED:0 | evidence/H_... |
+| I | promise.html, sentence without final dot | CREATED:1 | evidence/I_... |
+| J | same again | ALREADY_FILED:1 | evidence/J_... |
+| K | promise.html, only the end of the sentence | QUOTE_NOT_FOUND | evidence/K_... |
