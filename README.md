@@ -1,6 +1,6 @@
 # Snapshot Notary
 
-File one sentence from a public web page. Check, later, whether it is still there.
+File one paragraph from a public web page. Check, later, whether it is still there.
 
 People change promises on web pages after money has come in: a lock-up becomes
 "six months", a refund policy disappears, a "no minting" line is edited out.
@@ -10,12 +10,12 @@ independent validators agree on, and lets anyone re-check it later.
 
 ## How it works
 
-1. **File.** A user gives a page link (`https://...`) and one sentence from it.
+1. **File.** A user gives a page link (`https://...`) and one whole paragraph from it.
    Every validator opens the page on its own and reports one of three facts:
-   `FOUND`, `NOT_FOUND`, `UNREADABLE`. If the sentence is found, a folder is filed
-   with the link, the sentence and the time.
+   `FOUND`, `NOT_FOUND`, `UNREADABLE`. If the paragraph is found, a folder is filed
+   with the link, the paragraph and the time.
 2. **Check.** Anyone can press *Check now* on any folder.
-   * `SAME` - the sentence is still on the page.
+   * `SAME` - the paragraph is still on the page.
    * `SUSPECT_STRIKE_1` - not found once. The folder is only marked `SUSPECT`.
    * `CHANGED` - not found again in a second check, made after a waiting time.
      This is final and stays on record.
@@ -24,22 +24,24 @@ independent validators agree on, and lets anyone re-check it later.
    `get_snapshot(id)`.
 
 There is no money held, so there is no shared pool to drain. Validators are not asked to
-judge meaning: they only report whether an exact sentence is on a page, so honest
+judge meaning: they only report whether a whole paragraph is on a page, so honest
 validators agree whenever they can read the same page.
 
 ## Why it is built this way (trust and abuse notes)
 
 * Only `https://` links on normal website names. No IP addresses, ports, user names,
   `localhost` or private-looking names (`.local`, `.internal`, ...).
-* **Complete sentences only (v2).** The page text is cut into sentences (per line, and as one
-  text for sentences wrapped over lines). The pinned text must equal one complete sentence, or a
-  few complete sentences in a row, after the same clean-up on both sides (case, spaces, curly
-  quotes, dashes, list bullets, end punctuation). A piece of a longer sentence, text inside a
-  word (`Sale is final.` on a page that says `The resale is final.`) or a sentence that is only
-  inside someone else's quotation does **not** count. 12 to 240 characters, one line.
+* **Whole paragraphs only (v3).** The page text is cut into paragraphs at blank lines; wrapped
+  lines are joined. The pinned text must equal one whole paragraph, after the same clean-up on
+  both sides (case, spaces, curly quotes, dashes, one list bullet, one final full stop). A sentence
+  taken out of a longer paragraph, the end of a wrapped line, or text after an abbreviation does
+  **not** count. 12 to 240 characters. Paragraphs longer than that cannot be pinned, and lists or
+  lines with no blank line between them count as one paragraph.
+* **What it does not prove:** the record says the paragraph was on the page. It does not judge the
+  meaning of the headings or other paragraphs around it.
 * Short error pages (403, 429, 5xx, "Access denied", bot checks such as "Just a moment") are
-  `RETRY_UNREADABLE`, never a strike. A real "404 page not found" is a missing sentence.
-* The same wallet cannot file the same page + sentence twice while the first folder is open
+  `RETRY_UNREADABLE`, never a strike. A real "404 page not found" is a missing paragraph.
+* The same wallet cannot file the same page + paragraph twice while the first folder is open
   (`ALREADY_FILED:<id>`), and one wallet can file at most 100 folders.
 * A page that stays unreachable for 5 checks (spaced by the cooldown) stops counting as in force
   in `is_in_force`, without any strike. The next successful check restores it.
@@ -58,7 +60,7 @@ waits, `false` for the live contract).
 
 | Method | Type | What it does |
 | --- | --- | --- |
-| `create_snapshot(url, quote)` | write | validators read the page; files a folder if the sentence is found |
+| `create_snapshot(url, quote)` | write | validators read the page; files a folder if the paragraph is found |
 | `verify_snapshot(id)` | write | re-check, result `SAME`, `SUSPECT_STRIKE_1`, `CHANGED`, `RETRY_UNREADABLE` |
 | `archive_snapshot(id)` | write | owner closes a folder |
 | `get_snapshot(id)` | view | JSON record |
@@ -80,10 +82,10 @@ Paste the two contract addresses into `config.js`.
 
 ## Tests
 
-* `python tests/test_logic.py` - offline checks of every rule with a fake runtime (84 checks, including the `Sale is final.` / `The resale is final.` case).
+* `python tests/test_logic.py` - offline checks of every rule with a fake runtime (including the `Sale is final.` / `The resale is final.` case and other cut-out pieces).
 * `GUIDE_TAMIL.md` - real tests A to F on GenLayer Studio. Evidence goes into `evidence/`.
 
 ## Demo pages
 
-`demo_site/` holds a harmless test page whose sentence can be switched with
+`demo_site/` holds a harmless test page whose paragraph can be switched with
 `swap.ps1 good` / `swap.ps1 changed`, so SAME and CHANGED can both be proven live.

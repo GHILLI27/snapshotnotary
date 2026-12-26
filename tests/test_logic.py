@@ -152,8 +152,8 @@ check("norm quotes/dashes", mod._norm("It’s  a “promise” – ok") == 'it\'
 c = mod.SnapshotNotary(True)
 me = _Msg.sender_address.as_hex.lower()
 QUOTE = "Team tokens are locked for two years."
-PAGE_GOOD = "Our tokenomics page. " + QUOTE + " Thank you for reading our long page about the project."
-PAGE_BAD = "Our tokenomics page. Team tokens unlock immediately. Thank you for reading our long page."
+PAGE_GOOD = "Our tokenomics page.\n\n" + QUOTE + "\n\nThank you for reading our long page about the project."
+PAGE_BAD = "Our tokenomics page.\n\nTeam tokens unlock immediately. Thank you for reading our long page."
 
 _Web.pages[good] = PAGE_GOOD
 c.create_snapshot(good, QUOTE)
@@ -243,7 +243,7 @@ out = c.list_snapshots(0, 50)
 check("list works", out.startswith("[") and out.count('"id"') == 2)
 check("config", '"demo_mode": true' in c.get_config())
 
-# ================================================================ v2: complete-sentence rule
+# ================================================================ v3: whole-paragraph rule
 d = mod.SnapshotNotary(True)
 P = "https://pages.example.org/"
 
@@ -260,50 +260,39 @@ def try_create(inst, name, text, quote):
     return inst.get_last_result(me), inst.get_count() - before
 
 
-# 1. the steward's case: "Sale is final." must NOT match "The resale is final."
-r, added = try_create(d, "resale-short", "The resale is final.", "Sale is final.")
-check("steward case (short page): not filed", r == "QUOTE_NOT_FOUND" and added == 0)
-r, added = try_create(
-    d, "resale-long", "Our store policy page. The resale is final. Contact us for any other question.", "Sale is final."
-)
-check("steward case (long page): not filed", r == "QUOTE_NOT_FOUND" and added == 0)
-r, added = try_create(d, "sale", "Our store policy page. Sale is final. Contact us for any other question.", "Sale is final.")
-check("real 'Sale is final.' sentence: filed", r.startswith("CREATED:") and added == 1)
-r, added = try_create(d, "sale-nopunct", "Our store policy page.\nSale is final.\nThanks.", "Sale is final")
-check("quote without end dot matches the sentence", r.startswith("CREATED:") and added == 1)
-
-# 2. pieces of sentences and parts of words are rejected
 FULL = "Team tokens are locked for two years."
-r, added = try_create(d, "longer", "Roadmap. Team tokens are locked for two years only if the audit passes. Thanks.", FULL)
-check("start of a longer sentence: not filed", r == "QUOTE_NOT_FOUND" and added == 0)
-r, added = try_create(d, "tail", "Roadmap. All team tokens are locked for two years. Thanks for reading.", FULL)
-check("end of a longer sentence: not filed", r == "QUOTE_NOT_FOUND" and added == 0)
-r, added = try_create(d, "middle", "Roadmap. Note that team tokens are locked for two years, they say. Thanks.", FULL)
-check("middle of a sentence: not filed", r == "QUOTE_NOT_FOUND" and added == 0)
-r, added = try_create(d, "quoted", 'Critics say: "Team tokens are locked for two years." but we disagree with them.', FULL)
-check("sentence only inside someone else's quote: not filed", r == "QUOTE_NOT_FOUND" and added == 0)
+rejected = [
+    ("steward case", "The resale is final.", "Sale is final."),
+    ("wrapped line tail", "Refunds are not\nguaranteed for any buyer.", "guaranteed for any buyer."),
+    ("abbreviation tail", "We never say e.g. refunds are always given.", "refunds are always given."),
+    ("inside a quotation", 'It is false to claim "We care. Refunds are always given." today.', "Refunds are always given."),
+    ("one sentence of a paragraph", "Sale is final. Unless you ask within a week.", "Sale is final."),
+    ("two sentences of a paragraph", "Not true: it rains. Refunds are always given.", "Refunds are always given."),
+    ("longer sentence", "Team tokens are locked for two years only if the audit passes.", FULL),
+    ("question is not a statement", "Are they? Team tokens are locked for two years?", FULL),
+    ("own question", "Team tokens are locked for two years?", FULL),
+    ("line without blank line", "Never believe this:\nTeam tokens are locked for two years.", FULL),
+    ("cut page", "y" * 199976 + "\n\nRefunds are given. Only on Mondays.", "Refunds are given."),
+]
+for i, (name, text, quote) in enumerate(rejected):
+    if len(quote) < 12:
+        check(name + ": rejected", not mod._quote_is_whole_paragraph(text, quote))
+        continue
+    r, added = try_create(d, "bad%d" % i, text, quote)
+    check(name + ": rejected", r == "QUOTE_NOT_FOUND" and added == 0)
 
-# 3. legitimate layouts still work
-r, added = try_create(d, "bullet", "Tokenomics\n- Team tokens are locked for two years.\n- Public sale in March.", FULL)
-check("bullet line is accepted", r.startswith("CREATED:") and added == 1)
-r, added = try_create(d, "wrapped", "Tokenomics\nTeam tokens are locked\nfor two years.\nPublic sale in March.", FULL)
-check("sentence wrapped over lines is accepted", r.startswith("CREATED:") and added == 1)
-r, added = try_create(d, "heading", "Tokenomics overview\nTeam tokens are locked for two years.", FULL)
-check("heading without dot above is fine", r.startswith("CREATED:") and added == 1)
-r, added = try_create(
-    d, "twosent", "Tokenomics. Team tokens are locked. They cannot be sold. Public sale in March.", "Team tokens are locked. They cannot be sold."
-)
-check("two complete sentences in a row are accepted", r.startswith("CREATED:") and added == 1)
-r, added = try_create(
-    d, "abbrev", "Tokenomics. Tokens (e.g. team tokens) are locked for two years. More text follows here.", "Tokens (e.g. team tokens) are locked for two years."
-)
-check("abbreviation inside the sentence is accepted", r.startswith("CREATED:") and added == 1)
-r, added = try_create(d, "curly", "Refunds. We don\u2019t refund sales. Thank you for shopping with us.", "We don't refund sales.")
-check("curly apostrophe is accepted", r.startswith("CREATED:") and added == 1)
-r, added = try_create(d, "caps", "REFUNDS\nWE DO NOT REFUND SALES.\nTHANK YOU FOR SHOPPING WITH US", "We do not refund sales.")
-check("upper/lower case does not matter", r.startswith("CREATED:") and added == 1)
-r, added = try_create(d, "decimal", "Rates. Fees are 2.5 percent on every sale. Thanks for reading.", "Fees are 2.5 percent on every sale.")
-check("decimal numbers do not split a sentence", r.startswith("CREATED:") and added == 1)
+accepted = [
+    ("plain paragraph", "Policy\n\nSale is final.\n\nThanks.", "Sale is final."),
+    ("without end dot", "Policy\n\nSale is final.\n\nThanks.", "Sale is final"),
+    ("wrapped paragraph", "Tokenomics\n\nTeam tokens are locked\nfor two years.\n\nMore.", FULL),
+    ("windows line ends", "Tokenomics\r\n\r\nTeam tokens are locked\r\nfor two years.\r\n", FULL),
+    ("bullet", "Tokenomics\n\n- Team tokens are locked for two years.\n\nMore.", FULL),
+    ("curly and caps", "REFUNDS\n\nWE DON\u2019T REFUND SALES.", "We don't refund sales."),
+    ("two sentences, whole paragraph", "A\n\nTeam tokens are locked. They cannot be sold.", "Team tokens are locked. They cannot be sold."),
+]
+for i, (name, text, quote) in enumerate(accepted):
+    r, added = try_create(d, "ok%d" % i, text, quote)
+    check(name + ": filed", r.startswith("CREATED:") and added == 1)
 
 # 4. error pages are never "changed"
 r, added = try_create(d, "err403", "403 Forbidden - Access denied. Please contact the site owner for help.", FULL)
@@ -314,7 +303,7 @@ r, added = try_create(d, "e404", "404 - page not found. The page you are looking
 check("a real 404 page is NOT_FOUND (promise page gone)", r == "QUOTE_NOT_FOUND" and added == 0)
 
 before = d.get_count()
-url_e = put("watch", "Tokenomics. Team tokens are locked for two years. Thanks for reading.")
+url_e = put("watch", "Tokenomics.\n\nTeam tokens are locked for two years.\n\nThanks for reading.")
 d.create_snapshot(url_e, FULL)
 wid = before
 check("watch pin filed", d.get_last_result(me) == "CREATED:" + str(wid))
@@ -327,17 +316,17 @@ check(
 _Web.pages[url_e] = "Access denied. Your request was blocked by the website firewall rules."
 d.verify_snapshot(wid)
 check("firewall page while checking: no strike", '"strikes": 0' in d.get_snapshot(wid))
-_Web.pages[url_e] = "Tokenomics. Team tokens now unlock after six months. Thanks for reading."
+_Web.pages[url_e] = "Tokenomics.\n\nTeam tokens now unlock after six months. Thanks for reading."
 d.verify_snapshot(wid)
 check("real edit is still caught (strike 1)", d.get_last_result(me) == "SUSPECT_STRIKE_1")
-_Web.pages[url_e] = "Tokenomics. Team tokens are locked for two years only if the audit passes. Thanks."
+_Web.pages[url_e] = "Tokenomics.\n\nTeam tokens are locked for two years only if the audit passes. Thanks."
 NOW[0] += timedelta(seconds=130)
 d.verify_snapshot(wid)
-check("sentence turned into a longer one counts as changed", d.get_last_result(me) == "CHANGED")
+check("paragraph turned into a longer one counts as changed", d.get_last_result(me) == "CHANGED")
 
 # 5. the same person cannot file the same pin twice; owner limit
 e = mod.SnapshotNotary(True)
-url_d = put("dupe", "Policy page. Refunds are paid within seven days. Thanks for reading our policy.")
+url_d = put("dupe", "Policy page.\n\nRefunds are paid within seven days.\n\nThanks for reading our policy.")
 e.create_snapshot(url_d, "Refunds are paid within seven days.")
 check("first filing", e.get_last_result(me) == "CREATED:0")
 e.create_snapshot(url_d, "refunds are paid within seven days")
@@ -348,7 +337,7 @@ check("after archive it can be filed again", e.get_last_result(me) == "CREATED:1
 
 mod.MAX_OWNER_FOLDERS = 3
 f = mod.SnapshotNotary(True)
-url_f = put("many", "Page. Sentence number one is here. Sentence number two is here. Sentence number three is here. Sentence number four is here.")
+url_f = put("many", "Sentence number one is here.\n\nSentence number two is here.\n\nSentence number three is here.\n\nSentence number four is here.")
 for word in ("one", "two", "three"):
     f.create_snapshot(url_f, "Sentence number " + word + " is here.")
 check("three folders filed", f.get_count() == 3)
@@ -357,7 +346,7 @@ mod.MAX_OWNER_FOLDERS = 100
 
 # 6. a page that stays unreachable stops counting as in force (live timing), and recovers
 g = mod.SnapshotNotary(False)
-url_g = put("long", "Policy page. Refunds are paid within seven days. Thanks for reading our policy.")
+url_g = put("long", "Policy page.\n\nRefunds are paid within seven days.\n\nThanks for reading our policy.")
 g.create_snapshot(url_g, "Refunds are paid within seven days.")
 check("live pin filed", g.get_last_result(me) == "CREATED:0" and g.is_in_force(0) is True)
 _Web.pages[url_g] = Exception("down")
@@ -370,7 +359,7 @@ for _ in range(4):
     g.verify_snapshot(0)
 check("5 spaced unreadable checks -> not in force", '"unreadable_streak": 5' in g.get_snapshot(0) and g.is_in_force(0) is False)
 check("still no strike and not changed", '"strikes": 0' in g.get_snapshot(0) and '"status": "ACTIVE"' in g.get_snapshot(0))
-_Web.pages[url_g] = "Policy page. Refunds are paid within seven days. Thanks for reading our policy."
+_Web.pages[url_g] = "Policy page.\n\nRefunds are paid within seven days.\n\nThanks for reading our policy."
 NOW[0] += timedelta(seconds=1900)
 g.verify_snapshot(0)
 check("page back -> SAME and in force again", g.get_last_result(me) == "SAME" and g.is_in_force(0) is True and '"unreadable_streak": 0' in g.get_snapshot(0))
@@ -378,7 +367,7 @@ check("page back -> SAME and in force again", g.get_last_result(me) == "SAME" an
 # 7. a very large page does not make the check slow
 import time
 
-big = ("Lorem ipsum dolor sit amet consectetur. " * 3000) + "Refunds are paid within seven days. " + ("More filler text goes here. " * 1000)
+big = ("Lorem ipsum dolor sit amet consectetur. " * 3000) + "\n\nRefunds are paid within seven days.\n\n" + ("More filler text goes here. " * 1000)
 url_b = put("big", big)
 t0 = time.time()
 h = mod.SnapshotNotary(True)

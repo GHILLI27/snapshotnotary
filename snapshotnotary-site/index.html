@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Snapshot Notary - file a promise, check it later</title>
-<meta name="description" content="Pin one sentence from a public web page. Validators read the page and file it. Anyone can check later whether the sentence is still there.">
+<meta name="description" content="Pin one paragraph from a public web page. Validators read the page and file it. Anyone can check later whether the paragraph is still there.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Special+Elite&display=swap" rel="stylesheet">
@@ -28,7 +28,7 @@
   <div class="label-holder">
     <div class="label-card">
       <h1>Snapshot Notary</h1>
-      <p>File one sentence from a web page. Check it again any day.</p>
+      <p>File one paragraph from a web page. Check it again any day.</p>
     </div>
   </div>
   <div class="controls">
@@ -44,8 +44,8 @@
   <section class="how" aria-label="How it works">
     <ol>
       <li>Connect your wallet.</li>
-      <li>Paste a page link and one sentence that is written on it.</li>
-      <li>Validators open the page themselves. If the sentence is there, a folder is filed.</li>
+      <li>Paste a page link and one whole paragraph that is written on it.</li>
+      <li>Validators open the page themselves. If the paragraph is there, a folder is filed.</li>
       <li>Open the folder any time and press Check now. The stamp says SAME or CHANGED.</li>
     </ol>
   </section>
@@ -56,9 +56,9 @@
       <div class="nf-body">
         <label for="f-url">Page link</label>
         <input id="f-url" type="url" inputmode="url" placeholder="https://example.com/tokenomics" required maxlength="300">
-        <label for="f-quote">One sentence from that page</label>
+        <label for="f-quote">One whole paragraph from that page</label>
         <textarea id="f-quote" rows="3" placeholder="Team tokens are locked for two years." required minlength="12" maxlength="240"></textarea>
-        <p class="hint" id="f-hint">Copy one whole sentence exactly as it is written on the page, from its first word to its last. 12 to 240 characters, one line.</p>
+        <p class="hint" id="f-hint">Copy the whole paragraph, from its first word to its last. One sentence taken out of a longer paragraph is not accepted. 12 to 240 characters.</p>
         <button type="submit" id="f-submit" class="primary">File this folder</button>
         <p class="msg" id="f-msg" role="alert"></p>
       </div>
@@ -88,14 +88,14 @@
         <span class="fo-status" id="fo-status">ACTIVE</span>
       </header>
       <nav class="papers" role="tablist">
-        <button role="tab" class="paper-tab" data-p="p1" aria-selected="true">Link and sentence</button>
+        <button role="tab" class="paper-tab" data-p="p1" aria-selected="true">Link and paragraph</button>
         <button role="tab" class="paper-tab" data-p="p2" aria-selected="false">Filed at</button>
         <button role="tab" class="paper-tab" data-p="p3" aria-selected="false">Check now</button>
       </nav>
       <div class="paper" id="p1" role="tabpanel">
         <p class="k">Page</p>
         <p class="v link" id="fo-url"></p>
-        <p class="k">Sentence on the page</p>
+        <p class="k">Paragraph on the page</p>
         <blockquote id="fo-quote"></blockquote>
       </div>
       <div class="paper" id="p2" role="tabpanel" hidden>
@@ -107,11 +107,11 @@
         <p class="v" id="fo-same"></p>
         <p class="k">Last check</p>
         <p class="v" id="fo-last"></p>
-        <p class="k" id="fo-changed-k" hidden>Sentence gone since</p>
+        <p class="k" id="fo-changed-k" hidden>Paragraph gone since</p>
         <p class="v" id="fo-changed" hidden></p>
       </div>
       <div class="paper" id="p3" role="tabpanel" hidden>
-        <p class="plain" id="fo-plain">Validators will open the page again and look for the sentence.</p>
+        <p class="plain" id="fo-plain">Validators will open the page again and look for the paragraph.</p>
         <div class="checkrow">
           <button type="button" class="primary" id="fo-check">Check now</button>
           <button type="button" class="ghost" id="fo-archive" hidden>Archive folder</button>
@@ -132,7 +132,7 @@
 </div>
 
 <footer>
-  <p>Validators only report what the page says: found, not found, or could not open. A page that cannot be opened is never held against anyone. A sentence counts as changed only after two separate checks.</p>
+  <p>Validators only report what the page says: found, not found, or could not open. A page that cannot be opened is never held against anyone. A paragraph counts as changed only after two separate checks.</p>
 </footer>
 
 <script src="config.js"></script>

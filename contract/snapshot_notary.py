@@ -6,17 +6,17 @@ import json
 from datetime import datetime, timezone
 
 # ---------------------------------------------------------------------------
-# SnapshotNotary v2
+# SnapshotNotary v3
 #
-# Anyone can pin ONE complete sentence ("quote") that is written on a public web
+# Anyone can pin ONE whole paragraph ("quote") that is written on a public web
 # page. Validators open the page on their own. The quote is accepted only if it
-# equals a COMPLETE sentence of the page (or a few complete sentences in a row).
-# A quote that is only a piece of a longer sentence, or that sits inside another
-# word ("Sale is final." inside "The resale is final."), is NOT accepted.
+# equals a WHOLE paragraph of the page (text between blank lines). A sentence or
+# any other piece taken out of a longer paragraph is NOT accepted, so words
+# around it can never be dropped to change its meaning.
 #
 # Later anybody can re-check the pin:
-#   SAME      -> the sentence is still on the page
-#   CHANGED   -> the sentence was gone in two checks that were spaced apart
+#   SAME      -> the paragraph is still on the page
+#   CHANGED   -> the paragraph was gone in two checks that were spaced apart
 # A page that cannot be opened (or shows an error / bot-check page) is never a
 # penalty: it is RETRY_UNREADABLE.
 #
@@ -36,7 +36,6 @@ MAX_QUOTE = 240
 MAX_PAGE_CHARS = 200000
 MIN_PAGE_CHARS = 10
 ERROR_PAGE_MAX_CHARS = 1500
-MAX_RUN = 4
 MAX_OWNER_FOLDERS = 100
 UNREACHABLE_LIMIT = 5
 LIST_LIMIT = 20
@@ -91,61 +90,48 @@ def _core(sentence: str) -> str:
     return s.strip()
 
 
-def _split_sentences(line: str) -> list:
-    # line is already normalised. A sentence ends at . ! or ? that is followed by
-    # a space (or the end), also when closing quotes or brackets come after it.
+def _plain(text: str) -> str:
+    # One paragraph, ready to compare: normalised, without a list bullet in front
+    # and without one final full stop. Nothing else is removed.
+    t = _norm(text)
+    for bullet in ("- ", "* ", "\u2022 ", "\u00b7 "):
+        if t.startswith(bullet):
+            t = t[len(bullet) :].strip()
+            break
+    if t.endswith(".") and not t.endswith(".."):
+        t = t[:-1].rstrip()
+    return t
+
+
+def _paragraphs(page: str) -> list:
+    # Paragraphs are separated by blank lines. Lines inside one paragraph are
+    # joined, so a wrapped line never becomes a text of its own.
+    text = page.replace("\r\n", "\n").replace("\r", "\n")
+    cut = len(text) > MAX_PAGE_CHARS
+    text = text[:MAX_PAGE_CHARS]
     out = []
-    n = len(line)
-    start = 0
-    i = 0
-    while i < n:
-        if line[i] in ".!?":
-            j = i + 1
-            while j < n and line[j] in ".!?\"')]":
-                j += 1
-            if j >= n or line[j] == " ":
-                piece = line[start:j].strip()
-                if piece != "":
-                    out.append(piece)
-                start = j
-                i = j
-                continue
-        i += 1
-    tail = line[start:].strip()
-    if tail != "":
-        out.append(tail)
+    lines = []
+    for line in text.split("\n"):
+        if _norm(line) == "":
+            if lines:
+                out.append(" ".join(lines))
+                lines = []
+        else:
+            lines.append(line)
+    # the last paragraph of a cut page may be only half there, so it is ignored
+    if lines and not cut:
+        out.append(" ".join(lines))
     return out
 
 
-def _quote_is_complete_sentence(page: str, quote: str) -> bool:
-    # True only if the quote equals one complete sentence of the page, or a few
-    # complete sentences in a row. Pieces of sentences and parts of words fail.
-    want = _core(_norm(quote))
+def _quote_is_whole_paragraph(page: str, quote: str) -> bool:
+    # True only if the quote equals one WHOLE paragraph of the page.
+    want = _plain(quote)
     if want == "":
         return False
-    whole = _norm(page)
-    if want not in whole:
-        return False  # quick exit: the text is not on the page at all
-    # every line is split on its own (a line break always ends a piece), then all
-    # pieces are put in one list so a sentence wrapped over a few lines can be
-    # joined again. The whole page as one text is a second way to split.
-    lined = []
-    for raw_line in page.replace("\r", "\n").split("\n"):
-        flat = _norm(raw_line)
-        if flat != "":
-            lined.extend(_split_sentences(flat))
-    groups = [lined, _split_sentences(whole)]
-    for sentences in groups:
-        count = len(sentences)
-        i = 0
-        while i < count:
-            run = 1
-            while run <= MAX_RUN and i + run <= count:
-                candidate = " ".join(sentences[i : i + run])
-                if _core(candidate) == want:
-                    return True
-                run += 1
-            i += 1
+    for paragraph in _paragraphs(page):
+        if _plain(paragraph) == want:
+            return True
     return False
 
 
@@ -217,11 +203,10 @@ def _read_page_verdict(url: str, quote: str) -> str:
             return UNREADABLE
         if page is None or not isinstance(page, str):
             return UNREADABLE
-        page = page[:MAX_PAGE_CHARS]
-        flat = _norm(page)
+        flat = _norm(page[:MAX_PAGE_CHARS])
         if len(flat) < MIN_PAGE_CHARS:
             return UNREADABLE
-        if _quote_is_complete_sentence(page, quote):
+        if _quote_is_whole_paragraph(page, quote):
             return FOUND
         if len(flat) <= ERROR_PAGE_MAX_CHARS:
             for marker in ERROR_MARKERS:

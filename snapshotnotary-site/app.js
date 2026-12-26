@@ -9,7 +9,7 @@ const $ = (id) => document.getElementById(id);
 
 // ------------------------------------------------------------------ text maps
 const CREATE_TEXT = {
-  QUOTE_NOT_FOUND: ["bad", "Validators did not find that complete sentence on the page. Copy one whole sentence exactly as it is written there."],
+  QUOTE_NOT_FOUND: ["bad", "Validators did not find that whole paragraph on the page. Copy the full paragraph exactly as it is written there."],
   RETRY_UNREADABLE: ["bad", "The page could not be opened. Nothing was filed. Try again in a few minutes."],
 };
 const ERROR_TEXT = {
@@ -26,14 +26,14 @@ const ERROR_TEXT = {
   URL_BAD_HOST: "That website name does not look right.",
   URL_BAD_CHARACTER: "The link has a space or a character that is not allowed.",
   URL_LENGTH: "The link is too short or too long.",
-  QUOTE_TOO_SHORT: "The sentence is too short. Use at least 12 characters.",
-  QUOTE_TOO_LONG: "The sentence is too long. Use at most 240 characters.",
-  QUOTE_MUST_BE_ONE_LINE: "The sentence must be on one line.",
+  QUOTE_TOO_SHORT: "The paragraph is too short. Use at least 12 characters.",
+  QUOTE_TOO_LONG: "The paragraph is too long. Use at most 240 characters.",
+  QUOTE_MUST_BE_ONE_LINE: "The paragraph must be pasted as one line.",
   TOO_MANY_FOLDERS: "You have reached the limit of 100 folders for one wallet.",
 };
 const STAMPS = {
-  SAME: ["same", "SAME", "sentence is still on the page"],
-  CHANGED: ["changed", "CHANGED", "sentence is gone, checked twice"],
+  SAME: ["same", "SAME", "paragraph is still on the page"],
+  CHANGED: ["changed", "CHANGED", "paragraph is gone, checked twice"],
   SUSPECT_STRIKE_1: ["wait", "MISSING", "not found once - check again later"],
   SUSPECT_WAIT_BEFORE_SECOND_CHECK: ["wait", "TOO EARLY", "wait longer before the second check"],
   RETRY_UNREADABLE: ["retry", "PAGE CLOSED", "page could not be opened - no penalty"],
@@ -297,12 +297,12 @@ function fillOpen(f) {
   $("fo-check").disabled = final;
   const gone = Number(f.unreachable_streak || f.unreadable_streak || 0);
   $("fo-plain").textContent = (!final && gone >= 5)
-    ? "The page could not be opened in the last " + gone + " checks. It is not counted as in force until a check finds the sentence again."
+    ? "The page could not be opened in the last " + gone + " checks. It is not counted as in force until a check finds the paragraph again."
     : final
     ? "This folder is closed. It cannot be checked again, and it stays on record."
     : f.status === "SUSPECT"
-      ? "The sentence was missing once. A second check, after the waiting time, decides if it is CHANGED."
-      : "Validators will open the page again and look for the sentence.";
+      ? "The paragraph was missing once. A second check, after the waiting time, decides if it is CHANGED."
+      : "Validators will open the page again and look for the paragraph.";
   $("fo-archive").hidden = !(account && account.toLowerCase() === f.owner && !final);
 }
 function openFolder(id) {
@@ -411,7 +411,7 @@ async function doCreate(ev) {
       setMsg(msg, "good", "Folder " + id + " is filed. Open it from the cabinet.");
       $("f-quote").value = "";
     } else if (result.startsWith("ALREADY_FILED:")) {
-      setMsg(msg, "bad", "You already filed this page and sentence as folder " + result.split(":")[1] + ". Open it from the cabinet.");
+      setMsg(msg, "bad", "You already filed this page and paragraph as folder " + result.split(":")[1] + ". Open it from the cabinet.");
     } else {
       const t = CREATE_TEXT[result];
       setMsg(msg, t ? t[0] : "bad", t ? t[1] : "Nothing was filed (" + result + ").");
